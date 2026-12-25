@@ -2,13 +2,15 @@
 """Proud Cat, Obvious Crime Scene - wordless picture generator.
 
 Draws a smug house cat sitting proudly beside an overturned flowerpot
-with spilled soil and a fallen daisy. Pure standard library: writes a
+with spilled soil and fallen daisies. Pure standard library: writes a
 PNG to /output/entry.png using zlib and struct only.
 """
 
 import os
 import struct
 import zlib
+import math
+import random
 
 W, H = 900, 900
 
@@ -28,6 +30,9 @@ CAT_EAR_IN = (228, 168, 168)
 CAT_NOSE   = (212, 138, 138)
 EYE_GREEN  = (120, 168, 96)
 EYE_DARK   = (40, 44, 40)
+COLLAR     = (196, 56, 56)
+COLLAR_DK  = (156, 40, 40)
+TAG_GOLD   = (240, 196, 72)
 
 POT        = (196, 108, 72)
 POT_DK     = (164, 84, 54)
@@ -64,13 +69,6 @@ class Canvas:
             self.px[i] = c[0]
             self.px[i + 1] = c[1]
             self.px[i + 2] = c[2]
-
-    def blend(self, x, y, c, a):
-        if 0 <= x < self.w and 0 <= y < self.h:
-            i = (y * self.w + x) * 3
-            self.px[i]     = int(self.px[i]     * (1 - a) + c[0] * a)
-            self.px[i + 1] = int(self.px[i + 1] * (1 - a) + c[1] * a)
-            self.px[i + 2] = int(self.px[i + 2] * (1 - a) + c[2] * a)
 
     def rect(self, x0, y0, x1, y1, c):
         for y in range(max(0, y0), min(self.h, y1)):
@@ -137,7 +135,6 @@ class Canvas:
                 err += dx; y += sy
 
     def arc(self, cx, cy, r, a0, a1, c, thick=2):
-        import math
         steps = max(8, int(abs(a1 - a0) * r / 2))
         prev = None
         for i in range(steps + 1):
@@ -172,15 +169,11 @@ class Canvas:
 
 # ---------------------------------------------------------------- scene
 def draw_background(cv):
-    # wall
     cv.rect(0, 0, W, int(H * 0.62), CREAM)
-    # subtle wall panel lines
     for x in range(0, W, 150):
         cv.rect(x, 0, x + 2, int(H * 0.62), CREAM_DK)
-    # baseboard
     cv.rect(0, int(H * 0.62), W, int(H * 0.62) + 18, BASEBOARD)
     cv.rect(0, int(H * 0.62) + 18, W, int(H * 0.62) + 22, WOOD_DK)
-    # floor planks
     floor_y = int(H * 0.62) + 22
     cv.rect(0, floor_y, W, H, WOOD)
     for i, y in enumerate(range(floor_y, H, 56)):
@@ -188,20 +181,12 @@ def draw_background(cv):
         off = (i % 2) * 200
         for x in range(off, W, 400):
             cv.rect(x, y, x + 3, min(y + 56, H), WOOD_DK)
-    # floor highlight
     cv.rect(0, floor_y, W, floor_y + 8, WOOD_LT)
 
-def draw_shadow(cv, cx, cy, rx, ry):
-    for i in range(3):
-        a = 0.18 - i * 0.05
-        cv.ellipse(cx, cy, rx + i * 8, ry + i * 3, SHADOW)
-
 def draw_flowerpot(cv):
-    # overturned pot lying on its side, mouth facing right (toward cat)
-    # pot body: trapezoid on its side
-    cx, cy = 230, 620
     # shadow under pot and spill
-    draw_shadow(cv, 300, 700, 180, 22)
+    for i in range(3):
+        cv.ellipse(300, 700, 180 + i * 8, 22 + i * 3, SHADOW)
 
     # spilled soil pile spreading right from pot mouth
     soil_pts = [
@@ -209,8 +194,6 @@ def draw_flowerpot(cv):
         (590, 676), (610, 700), (560, 712), (460, 716), (360, 714),
     ]
     cv.poly(soil_pts, SOIL)
-    # soil texture clumps
-    import math, random
     rng = random.Random(7)
     for _ in range(60):
         sx = rng.randint(310, 600)
@@ -218,44 +201,32 @@ def draw_flowerpot(cv):
         r = rng.randint(3, 9)
         col = rng.choice([SOIL_DK, SOIL_LT, SOIL])
         cv.ellipse(sx, sy, r, r - 2, col)
-    # a few scattered specks further right (toward cat)
     for _ in range(14):
         sx = rng.randint(610, 680)
         sy = rng.randint(690, 716)
         cv.circle(sx, sy, rng.randint(2, 4), SOIL_DK)
 
     # pot body (lying on side, opening to the right)
-    # back of pot (left, closed end) narrower; mouth (right) wider
     pot_pts = [
         (120, 590), (128, 560), (300, 548), (318, 572),
         (318, 668), (300, 692), (128, 680), (120, 650),
     ]
     cv.poly(pot_pts, POT)
-    # pot shading: bottom darker
     cv.poly([(120, 650), (128, 680), (300, 692), (318, 668), (318, 640), (120, 628)], POT_DK)
-    # pot highlight top
     cv.poly([(128, 560), (300, 548), (318, 572), (130, 584)], POT_LT)
-    # pot rim (mouth, right side) - ellipse ring
     cv.ellipse(318, 620, 22, 62, POT_RIM)
-    cv.ellipse(322, 620, 16, 52, SOIL_DK)  # dark interior
-    # rim highlight
+    cv.ellipse(322, 620, 16, 52, SOIL_DK)
     cv.arc(318, 620, 22, -1.2, 1.2, POT_LT, 3)
-    # pot base ring (left, closed end)
     cv.ellipse(124, 620, 10, 46, POT_DK)
-    # decorative band on pot
     cv.poly([(200, 556), (206, 554), (206, 686), (200, 688)], POT_DK)
     cv.poly([(210, 555), (214, 554), (214, 687), (210, 688)], POT_LT)
 
     # fallen daisy lying in the soil
-    # stem
     cv.line(420, 690, 520, 660, STEM, 5)
     cv.line(420, 692, 520, 662, STEM_DK, 2)
-    # leaf on stem
     cv.ellipse(470, 668, 18, 8, STEM)
     cv.ellipse(470, 668, 14, 5, STEM_DK)
-    # flower head at end of stem
     fx, fy = 530, 656
-    import math
     for k in range(8):
         a = k * math.pi / 4
         px = int(fx + 22 * math.cos(a))
@@ -275,26 +246,22 @@ def draw_flowerpot(cv):
     cv.line(340, 692, 370, 682, STEM, 4)
 
 def draw_cat(cv):
-    # cat sits on the right, facing slightly left toward the mess,
-    # but eyes looking away with a smug half-lidded expression.
-    cx = 660          # body center x
-    floor = 720       # floor line for sitting
+    cx = 660
+    floor = 720
 
     # soft shadow under cat
     for i in range(4):
         cv.ellipse(cx, floor + 6, 120 - i * 18, 16 - i * 3, SHADOW)
 
     # ---- tail: smooth curve from behind, wrapping right then to front paws
-    import math as _m
     tail_pts = []
     for i in range(30):
         t = i / 29.0
         a = -0.5 + t * 3.6
         r = 92 - t * 26
-        tx = cx + 16 + r * _m.cos(a)
-        ty = floor - 36 + r * _m.sin(a) * 0.62
+        tx = cx + 16 + r * math.cos(a)
+        ty = floor - 36 + r * math.sin(a) * 0.62
         tail_pts.append((int(tx), int(ty)))
-    # draw tail as tapering thick line (dark outline then fur fill)
     for i in range(len(tail_pts) - 1):
         t = i / len(tail_pts)
         th = max(3, int(16 - t * 10))
@@ -303,10 +270,9 @@ def draw_cat(cv):
         t = i / len(tail_pts)
         th = max(3, int(16 - t * 10))
         cv.line(tail_pts[i][0], tail_pts[i][1], tail_pts[i+1][0], tail_pts[i+1][1], CAT_FUR, th)
-    # a couple of subtle tail bands near the base
     for i in (4, 9):
         if i < len(tail_pts) - 1:
-          cv.line(tail_pts[i][0], tail_pts[i][1], tail_pts[i+1][0], tail_pts[i+1][1], CAT_DK, 6)
+            cv.line(tail_pts[i][0], tail_pts[i][1], tail_pts[i+1][0], tail_pts[i+1][1], CAT_DK, 6)
 
     # ---- body: sitting pear shape
     body_pts = [
@@ -321,7 +287,6 @@ def draw_cat(cv):
         (cx + 70, floor),
     ]
     cv.poly(body_pts, CAT_FUR)
-    # belly patch (lighter, front)
     belly_pts = [
         (cx - 34, floor - 4),
         (cx - 40, floor - 70),
@@ -345,22 +310,25 @@ def draw_cat(cv):
     cv.ellipse(cx + 22, floor - 8, 22, 14, CAT_LT)
     cv.ellipse(cx - 22, floor - 6, 16, 9, CAT_BELLY)
     cv.ellipse(cx + 22, floor - 6, 16, 9, CAT_BELLY)
-    # toe lines
     for px in (cx - 30, cx - 22, cx - 14, cx + 14, cx + 22, cx + 30):
         cv.line(px, floor - 2, px, floor - 12, CAT_DK, 2)
+
+    # ---- red collar with gold tag (adds a charm spot of color)
+    collar_y = floor - 188
+    cv.arc(cx - 6, collar_y, 42, 0.15, math.pi - 0.15, COLLAR_DK, 10)
+    cv.arc(cx - 6, collar_y, 42, 0.15, math.pi - 0.15, COLLAR, 7)
+    # gold tag hanging from collar
+    cv.circle(cx - 6, collar_y + 44, 9, TAG_GOLD)
+    cv.circle(cx - 8, collar_y + 42, 5, FLOWER_CT2)
 
     # ---- head
     hx, hy = cx - 6, floor - 248
     hr = 62
-    # ears (triangles) behind head circle
     cv.poly([(hx - 52, hy - 30), (hx - 64, hy - 92), (hx - 18, hy - 58)], CAT_FUR)
     cv.poly([(hx + 52, hy - 30), (hx + 64, hy - 92), (hx + 18, hy - 58)], CAT_FUR)
-    # inner ears
     cv.poly([(hx - 48, hy - 36), (hx - 56, hy - 78), (hx - 26, hy - 54)], CAT_EAR_IN)
     cv.poly([(hx + 48, hy - 36), (hx + 56, hy - 78), (hx + 26, hy - 54)], CAT_EAR_IN)
-    # head circle
     cv.circle(hx, hy, hr, CAT_FUR)
-    # cheek fluff (slightly wider lower face)
     cv.ellipse(hx - 44, hy + 22, 24, 20, CAT_FUR)
     cv.ellipse(hx + 44, hy + 22, 24, 20, CAT_FUR)
     # forehead tabby stripes
@@ -374,30 +342,26 @@ def draw_cat(cv):
     cv.line(hx + 58, hy + 8, hx + 38, hy + 12, CAT_DK, 3)
     cv.line(hx + 60, hy + 20, hx + 40, hy + 22, CAT_DK, 3)
 
-    # ---- face: smug, half-lidded eyes looking away (to the right, away from mess)
+    # ---- face: smug, half-lidded eyes looking away from the mess
     eye_y = hy - 6
-    # left eye (viewer left) - half closed, looking right
-    cv.ellipse(hx - 26, eye_y, 16, 11, CAT_BELLY)   # eye white area
-    cv.ellipse(hx - 22, eye_y + 1, 8, 9, EYE_GREEN)  # iris looking right
-    cv.ellipse(hx - 20, eye_y + 1, 3, 7, EYE_DARK)   # pupil
-    # upper lid (half-lidded = smug)
+    cv.ellipse(hx - 26, eye_y, 16, 11, CAT_BELLY)
+    cv.ellipse(hx - 22, eye_y + 1, 8, 9, EYE_GREEN)
+    cv.ellipse(hx - 20, eye_y + 1, 3, 7, EYE_DARK)
     cv.poly([(hx - 44, eye_y - 2), (hx - 8, eye_y - 2), (hx - 8, eye_y - 12), (hx - 44, eye_y - 10)], CAT_FUR)
     cv.line(hx - 44, eye_y - 2, hx - 8, eye_y - 2, CAT_DK, 3)
-    # right eye
     cv.ellipse(hx + 26, eye_y, 16, 11, CAT_BELLY)
     cv.ellipse(hx + 30, eye_y + 1, 8, 9, EYE_GREEN)
     cv.ellipse(hx + 32, eye_y + 1, 3, 7, EYE_DARK)
     cv.poly([(hx + 8, eye_y - 2), (hx + 44, eye_y - 2), (hx + 44, eye_y - 10), (hx + 8, eye_y - 12)], CAT_FUR)
     cv.line(hx + 8, eye_y - 2, hx + 44, eye_y - 2, CAT_DK, 3)
 
-    # ---- nose (small downward triangle)
+    # ---- nose
     nx, ny = hx, hy + 18
     cv.poly([(nx - 7, ny - 4), (nx + 7, ny - 4), (nx, ny + 5)], CAT_NOSE)
     # ---- mouth: smug asymmetric smirk (right side clearly raised)
-    cv.line(nx, ny + 5, nx, ny + 9, CAT_DK, 2)            # philtrum
-    cv.arc(nx - 4, ny + 12, 9, 0.3, 1.4, CAT_DK, 2)       # left: flat/slight frown
-    cv.arc(nx + 8, ny + 6, 14, 1.7, 2.9, CAT_DK, 3)       # right: raised smirk
-    # smirk dimple
+    cv.line(nx, ny + 5, nx, ny + 9, CAT_DK, 2)
+    cv.arc(nx - 4, ny + 12, 9, 0.3, 1.4, CAT_DK, 2)
+    cv.arc(nx + 8, ny + 6, 14, 1.7, 2.9, CAT_DK, 3)
     cv.circle(nx + 20, ny + 2, 2, CAT_DK)
     # ---- whiskers
     for wy, ang in ((hy + 16, -0.15), (hy + 24, 0.0), (hy + 32, 0.15)):
